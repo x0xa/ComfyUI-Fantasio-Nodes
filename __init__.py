@@ -558,6 +558,141 @@ class FantasioCLIPLoader:
             raise
 
 
+def _shard_paths(folder_name, shards_dir):
+    for base in folder_paths.get_folder_paths(folder_name):
+        shard_dir = os.path.join(base, shards_dir)
+        if os.path.isdir(shard_dir):
+            return sorted(
+                os.path.join(shard_dir, name)
+                for name in os.listdir(shard_dir)
+                if name.endswith(".safetensors")
+            )
+
+    raise FileNotFoundError(f"Shard folder {shards_dir} not found in {folder_name}")
+
+
+def _load_shards(shard_paths):
+    import comfy.utils
+
+    state_dict = {}
+    metadata = None
+    for path in shard_paths:
+        shard, metadata = comfy.utils.load_torch_file(path, safe_load=True, return_metadata=True)
+        state_dict.update(shard)
+
+    return state_dict, metadata
+
+
+def load_sharded_diffusion_model(shard_paths, model_options, disable_dynamic=False):
+    import comfy.sd
+
+    state_dict, metadata = _load_shards(shard_paths)
+    model = comfy.sd.load_diffusion_model_state_dict(
+        state_dict, model_options=model_options, metadata=metadata, disable_dynamic=disable_dynamic
+    )
+    if model is None:
+        raise RuntimeError(f"Could not detect model type of {os.path.dirname(shard_paths[0])}")
+    model.cached_patcher_init = (load_sharded_diffusion_model, (shard_paths, model_options))
+
+    return model
+
+
+def load_sharded_clip(shard_paths, embedding_directory, clip_type, model_options, disable_dynamic=False):
+    import comfy.sd
+    import comfy.utils
+
+    state_dict, metadata = _load_shards(shard_paths)
+    if model_options.get("custom_operations", None) is None:
+        state_dict, metadata = comfy.utils.convert_old_quants(state_dict, model_prefix="", metadata=metadata)
+    clip = comfy.sd.load_text_encoder_state_dicts(
+        [state_dict],
+        embedding_directory=embedding_directory,
+        clip_type=clip_type,
+        model_options=model_options,
+        disable_dynamic=disable_dynamic,
+    )
+    clip.patcher.cached_patcher_init = (
+        load_sharded_clip_patcher,
+        (shard_paths, embedding_directory, clip_type, model_options),
+    )
+
+    return clip
+
+
+def load_sharded_clip_patcher(shard_paths, embedding_directory, clip_type, model_options, disable_dynamic=False):
+    return load_sharded_clip(shard_paths, embedding_directory, clip_type, model_options, disable_dynamic).patcher
+
+
+class FantasioShardedUNETLoader:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "shards_dir": ("STRING", {"multiline": False}),
+            },
+            "hidden": {
+                "client_id": ("STRING",),
+            }
+        }
+
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "run"
+    CATEGORY = "fantasio/loaders"
+
+    def run(self, shards_dir, client_id=""):
+        sid = client_id if client_id else None
+
+        try:
+            shard_paths = _shard_paths("diffusion_models", shards_dir)
+
+            with GpuActivityNotifier(f"Loading diffusion model {shards_dir}", sid):
+                model = load_sharded_diffusion_model(shard_paths, {})
+            send_gpu_activity(f"Diffusion model {shards_dir} loaded", sid=sid)
+
+            return (model,)
+        except Exception as e:
+            _send_error(describe_exception(e), "FantasioShardedUNETLoader", sid=sid)
+            raise
+
+
+class FantasioShardedCLIPLoader:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "shards_dir": ("STRING", {"multiline": False}),
+                "type": ("STRING", {"default": "stable_diffusion"}),
+            },
+            "hidden": {
+                "client_id": ("STRING",),
+            }
+        }
+
+    RETURN_TYPES = ("CLIP",)
+    FUNCTION = "run"
+    CATEGORY = "fantasio/loaders"
+
+    def run(self, shards_dir, type="stable_diffusion", client_id=""):
+        sid = client_id if client_id else None
+
+        try:
+            import comfy.sd
+
+            clip_type = getattr(comfy.sd.CLIPType, type.upper(), comfy.sd.CLIPType.STABLE_DIFFUSION)
+            shard_paths = _shard_paths("text_encoders", shards_dir)
+
+            with GpuActivityNotifier(f"Loading text encoder {shards_dir}", sid):
+                clip = load_sharded_clip(
+                    shard_paths, folder_paths.get_folder_paths("embeddings"), clip_type, {}
+                )
+            send_gpu_activity(f"Text encoder {shards_dir} loaded", sid=sid)
+
+            return (clip,)
+        except Exception as e:
+            _send_error(describe_exception(e), "FantasioShardedCLIPLoader", sid=sid)
+            raise
+
+
 class FantasioVAELoader:
     @classmethod
     def INPUT_TYPES(cls):
@@ -724,6 +859,8 @@ NODE_CLASS_MAPPINGS = {
     "FantasioDownloadAndExtractArchive": FantasioDownloadAndExtractArchive,
     "FantasioUNETLoader": FantasioUNETLoader,
     "FantasioCLIPLoader": FantasioCLIPLoader,
+    "FantasioShardedUNETLoader": FantasioShardedUNETLoader,
+    "FantasioShardedCLIPLoader": FantasioShardedCLIPLoader,
     "FantasioVAELoader": FantasioVAELoader,
     "FantasioReelOverlay": FantasioReelOverlay,
     "FantasioReelScreen": FantasioReelScreen,
@@ -740,6 +877,8 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "FantasioDownloadAndExtractArchive": "Fantasio Download And Extract Archive",
     "FantasioUNETLoader": "Fantasio UNET Loader",
     "FantasioCLIPLoader": "Fantasio CLIP Loader",
+    "FantasioShardedUNETLoader": "Fantasio Sharded UNET Loader",
+    "FantasioShardedCLIPLoader": "Fantasio Sharded CLIP Loader",
     "FantasioVAELoader": "Fantasio VAE Loader",
     "FantasioReelOverlay": "Fantasio Reel Overlay",
     "FantasioReelScreen": "Fantasio Reel Screen",
