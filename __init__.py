@@ -13,6 +13,8 @@ import folder_paths
 
 from .lib import create_s3_client, normalize_s3_public_url, download_to_file, download_bytes, download_and_extract_archive, describe_exception, send_gpu_activity, GpuActivityNotifier
 from .restore_edit import restore_edit
+from .reel_overlay import FantasioReelOverlay
+from .reel_screen import FantasioReelScreen
 
 
 def _send_error(error_message, node_name, sid=None):
@@ -723,6 +725,8 @@ NODE_CLASS_MAPPINGS = {
     "FantasioUNETLoader": FantasioUNETLoader,
     "FantasioCLIPLoader": FantasioCLIPLoader,
     "FantasioVAELoader": FantasioVAELoader,
+    "FantasioReelOverlay": FantasioReelOverlay,
+    "FantasioReelScreen": FantasioReelScreen,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "SaveWebPToS3": "Save WebP to S3",
@@ -737,5 +741,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "FantasioUNETLoader": "Fantasio UNET Loader",
     "FantasioCLIPLoader": "Fantasio CLIP Loader",
     "FantasioVAELoader": "Fantasio VAE Loader",
+    "FantasioReelOverlay": "Fantasio Reel Overlay",
+    "FantasioReelScreen": "Fantasio Reel Screen",
 }
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS']
