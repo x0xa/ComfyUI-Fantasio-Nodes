@@ -14,6 +14,8 @@ import folder_paths
 from .lib import create_s3_client, normalize_s3_public_url, download_to_file, download_bytes, download_and_extract_archive, describe_exception, send_gpu_activity, GpuActivityNotifier
 from .restore_edit import restore_edit
 from .reel_overlay import FantasioReelOverlay
+from .h3_tail import FantasioSaveH3Tail, FantasioLoadH3Tail
+from .reel_timeline import FantasioReelAudioWindow, FantasioReelDissolve, FantasioReelFrameWindow
 from .reel_screen import FantasioReelScreen
 
 
@@ -848,6 +850,11 @@ class FantasioRestoreEdit:
 
 
 NODE_CLASS_MAPPINGS = {
+    "FantasioReelAudioWindow": FantasioReelAudioWindow,
+    "FantasioReelFrameWindow": FantasioReelFrameWindow,
+    "FantasioReelDissolve": FantasioReelDissolve,
+    "FantasioSaveH3Tail": FantasioSaveH3Tail,
+    "FantasioLoadH3Tail": FantasioLoadH3Tail,
     "SaveWebPToS3": SaveWebPToS3,
     "FantasioRestoreEdit": FantasioRestoreEdit,
     "FantasioVAEEncode": FantasioVAEEncode,
