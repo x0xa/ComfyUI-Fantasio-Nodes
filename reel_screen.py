@@ -154,7 +154,7 @@ class _UploadScreen:
     def __init__(self, site_name, frames, photos):
         self.site_name = site_name
         self.frames = frames
-        self.tiles = [_square_crop(_photo_image(photos, index), UPLOAD_TILE) for index in range(photos.shape[0])]
+        self.tiles = [_square_crop(photo, UPLOAD_TILE) for photo in photos]
         self.grid_left = (FRAME_WIDTH - (UPLOAD_COLUMNS * UPLOAD_TILE + (UPLOAD_COLUMNS - 1) * UPLOAD_TILE_GAP)) // 2
         self.title_lines = wrap_text(UPLOAD_TITLE, UPLOAD_TITLE_SIZE, CONTENT_WIDTH)
         self.grid_top = CONTENT_TOP + text_block_height(self.title_lines, UPLOAD_TITLE_SIZE) + UPLOAD_GRID_GAP_TOP
@@ -218,4 +218,4 @@ class FantasioReelScreen:
             screen = _TypingScreen(typed_text, site_name, frames, fps, _photo_image(photos, 0))
             return (screen.render(),)
 
-        return (_UploadScreen(site_name, frames, photos).render(),)
+        return (_UploadScreen(site_name, frames, map(pil_from_tensor, photos)).render(),)

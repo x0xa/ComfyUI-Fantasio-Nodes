@@ -124,17 +124,40 @@ def _draw_card(draw, cards, site_name):
     draw_centered_lines(draw, site_lines, SITE_NAME_SIZE, site_top, COLOR_PRIMARY)
 
 
-def _render_layer(active, site_name):
+def _draw_positioned_caption(draw, caption):
+    left, top, right, _ = caption["box"]
+    width = min(FRAME_WIDTH, max(round((right - left) * FRAME_WIDTH), CAPTION_SIZE * 4))
+    center = min(FRAME_WIDTH - width / 2, max(width / 2, (left + right) * FRAME_WIDTH / 2))
+    size = CAPTION_SIZE
+    lines = wrap_text(caption["text"], size, width)
+    while size > 1 and text_block_height(lines, size) > FRAME_HEIGHT:
+        size -= 1
+        lines = wrap_text(caption["text"], size, width)
+    if text_block_height(lines, size) > FRAME_HEIGHT:
+        raise ValueError("Lettering cannot fit inside the output frame")
+    baseline = min(round(top * FRAME_HEIGHT), FRAME_HEIGHT - text_block_height(lines, size))
+    draw_centered_lines(draw, lines, size, baseline, COLOR_WHITE, center_x=center,
+                        stroke_width=min(CAPTION_STROKE, max(1, size // 16)), stroke_fill=COLOR_BLACK)
+
+
+def draw_layer(active, site_name):
     layer = Image.new("RGBA", (FRAME_WIDTH, FRAME_HEIGHT), (0, 0, 0, 0))
     draw = new_draw(layer)
     by_kind = {kind: [overlay for overlay in active if overlay["kind"] == kind] for kind in KINDS}
     _draw_contacts(draw, by_kind[KIND_CONTACT])
-    _draw_captions(draw, by_kind[KIND_CAPTION])
+    _draw_captions(draw, [caption for caption in by_kind[KIND_CAPTION] if "box" not in caption])
+    for caption in by_kind[KIND_CAPTION]:
+        if "box" in caption:
+            _draw_positioned_caption(draw, caption)
     messages = [overlay for overlay in active if overlay["kind"] in (KIND_MESSAGE_IN, KIND_MESSAGE_OUT)]
     _draw_bubbles(draw, messages)
     if by_kind[KIND_CARD]:
         _draw_card(draw, by_kind[KIND_CARD], site_name)
-    array = np.asarray(layer, dtype=np.float32) / 255.0
+    return layer
+
+
+def _render_layer(active, site_name):
+    array = np.asarray(draw_layer(active, site_name), dtype=np.float32) / 255.0
     rgb = torch.from_numpy(array[:, :, :3].copy())
     alpha = torch.from_numpy(array[:, :, 3:].copy())
     return rgb, alpha
