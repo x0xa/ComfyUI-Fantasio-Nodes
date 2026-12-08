@@ -17,7 +17,7 @@ from .reel_overlay import FantasioReelOverlay
 from .h3_tail import FantasioSaveH3Tail, FantasioLoadH3Tail
 from .reel_timeline import FantasioReelAudioWindow, FantasioReelDissolve, FantasioReelFrameWindow
 from .reel_screen import FantasioReelScreen
-from .reel_composite import FantasioReelComposite, FantasioReelOverlayFrames, FantasioReelTimelineAudio
+from .reel_composite import FantasioReelComposite, FantasioReelTimelineAudio
 
 
 def _send_error(error_message, node_name, sid=None):
@@ -873,7 +873,6 @@ NODE_CLASS_MAPPINGS = {
     "FantasioReelOverlay": FantasioReelOverlay,
     "FantasioReelScreen": FantasioReelScreen,
     "FantasioReelComposite": FantasioReelComposite,
-    "FantasioReelOverlayFrames": FantasioReelOverlayFrames,
     "FantasioReelTimelineAudio": FantasioReelTimelineAudio,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {

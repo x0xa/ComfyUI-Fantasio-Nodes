@@ -8,9 +8,8 @@ import numpy as np
 import torch
 from PIL import Image
 
-from .reel_composite_media import clip_count, clip_frames, encode_frames, finish_audio, media_path, screen_frames, write_audio_windows
+from .reel_composite_media import clip_count, clip_frames, encode_frames, finish_audio, screen_frames, write_audio_windows
 from .reel_overlay import KIND_CARD, draw_layer
-from .reel_surface import apply_surface, resolve_tracks, text_texture
 from .reel_timeline import SAMPLE_RATE
 
 
@@ -40,18 +39,6 @@ class ScreenLayers:
         return Image.alpha_composite(image.convert("RGBA"), self.layer).convert("RGB")
 
 
-def layer_surfaces(image, part, frame, surfaces, textures):
-    for key, (frames, layout) in surfaces.get(part, ()):
-        match = frames.get(str(frame))
-        if match is not None:
-            if key not in textures:
-                textures[key] = text_texture(layout)
-            apply_surface(image, match, textures[key])
-        if frame + 1 == key[-1]:
-            textures.pop(key, None)
-    return image
-
-
 def pictures(source, window, size, site):
     count = window["end"] - window["start"]
     if "file" in source:
@@ -61,25 +48,19 @@ def pictures(source, window, size, site):
             yield image.resize(size, Image.Resampling.LANCZOS)
 
 
-def assembled_frames(manifest, tracks):
+def assembled_frames(manifest):
     labels = ScreenLayers(manifest["captions"], manifest["site"], manifest["size"])
-    surfaces = {}
-    for segment in manifest["surfaces"]:
-        key = tuple(segment[field] for field in ("caption_key", "part_id", "frame_in", "frame_out"))
-        surfaces.setdefault(segment["part_id"], []).append((key, tracks[key]))
     last = None
     for window in manifest["windows"]:
         outgoing, incoming = window["left"], window.get("right")
         if last is not None and window["start"] != last:
             raise ValueError("The assembled montage has a gap or overlaps outside a dissolve")
-        textures = {}
         with ExitStack() as paths:
             left = paths.enter_context(closing(pictures(outgoing, window, manifest["size"], manifest["site"])))
             right = paths.enter_context(closing(pictures(incoming, window, manifest["size"], manifest["site"]))) if incoming else None
             for frame, image in enumerate(left, window["start"]):
-                image = layer_surfaces(image, outgoing.get("part"), frame, surfaces, textures)
                 if right is not None:
-                    other = layer_surfaces(next(right), incoming.get("part"), frame, surfaces, textures)
+                    other = next(right)
                     fade = window["fade"]
                     image = Image.blend(image, other, (frame - fade["start"] + 1) / (fade["end"] - fade["start"] + 1))
                 yield image if outgoing.get("prefix") else labels.apply(image, frame)
@@ -129,44 +110,10 @@ class FantasioReelComposite:
             filename_prefix, folder_paths.get_output_directory(), *size)
         stem = f"{prefix}_{number:05d}"
         filename = stem + ".mp4"
-        track = stem + ".json.gz"
-        descriptor = {"filename": track, "subfolder": subfolder, "type": "output"}
         with TemporaryDirectory(dir=directory, prefix="reel-composite-") as work:
             working = Path(work)
-            track_path = working / track
-            tracks, result = resolve_tracks(manifest, track_path, descriptor, lambda name: media_path(name, "input"))
-            ui = {"overlay": [result]}
-            if not result["issues"]:
-                video = working / "pictures.mp4"
-                encode_frames(assembled_frames(manifest, tracks), video, size)
-                finish_audio(video, working / filename, manifest["windows"], manifest["sound"])
-                (working / filename).replace(Path(directory) / filename)
-                ui["images"] = [{"filename": filename, "subfolder": subfolder, "type": "output"}]
-            if track_path.exists():
-                track_path.replace(Path(directory) / track)
-        return {"ui": ui}
-
-
-class FantasioReelOverlayFrames:
-    CATEGORY = "Fantasio/video"
-    FUNCTION = "run"
-    OUTPUT_NODE = True
-    RETURN_TYPES = ()
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {"required": {"file": ("STRING",), "frames": ("STRING",), "filename_prefix": ("STRING",),
-                             "width": ("INT",), "height": ("INT",)}}
-
-    def run(self, file, frames, filename_prefix, width, height):
-        directory, prefix, number, subfolder, _ = folder_paths.get_save_image_path(
-            filename_prefix, folder_paths.get_output_directory(), width, height)
-        images = []
-        for index, frame in enumerate(json.loads(frames)):
-            with closing(clip_frames(file, frame, 1, (width, height))) as reader:
-                image = next(reader)
-            image.thumbnail((768, 768), Image.Resampling.LANCZOS)
-            filename = f"{prefix}_{number:05d}_{index}.jpg"
-            image.save(Path(directory) / filename, quality=88)
-            images.append({"filename": filename, "subfolder": subfolder, "type": "output"})
-        return {"ui": {"images": images}}
+            video = working / "pictures.mp4"
+            encode_frames(assembled_frames(manifest), video, size)
+            finish_audio(video, working / filename, manifest["windows"], manifest["sound"])
+            (working / filename).replace(Path(directory) / filename)
+        return {"ui": {"images": [{"filename": filename, "subfolder": subfolder, "type": "output"}]}}
