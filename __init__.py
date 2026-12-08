@@ -18,6 +18,7 @@ from .h3_tail import FantasioSaveH3Tail, FantasioLoadH3Tail
 from .reel_timeline import FantasioReelAudioWindow, FantasioReelDissolve, FantasioReelFrameWindow
 from .reel_screen import FantasioReelScreen
 from .reel_composite import FantasioReelComposite, FantasioReelTimelineAudio
+from .reel_speech import FantasioReelSpeech
 
 
 def _send_error(error_message, node_name, sid=None):
@@ -851,6 +852,7 @@ class FantasioRestoreEdit:
 
 
 NODE_CLASS_MAPPINGS = {
+    "FantasioReelSpeech": FantasioReelSpeech,
     "FantasioReelAudioWindow": FantasioReelAudioWindow,
     "FantasioReelFrameWindow": FantasioReelFrameWindow,
     "FantasioReelDissolve": FantasioReelDissolve,
